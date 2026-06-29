@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus: Predictive Routing</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: #0f172a;
+            color: #e2e8f0;
+            font-family: 'Inter', system-ui, sans-serif;
+            min-height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+        }
+        .badge {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+        }
+        .badge-success { background: rgba(34, 197, 94, 0.1); color: #4ade80; border: 1px solid #22c55e; }
+        .badge-warning { background: rgba(234, 179, 8, 0.1); color: #facc15; border: 1px solid #eab308; }
+        .badge-danger { background: rgba(239, 68, 68, 0.1); color: #f87171; border: 1px solid #ef4444; }
+        .badge-info { background: rgba(59, 130, 246, 0.1); color: #60a5fa; border: 1px solid #3b82f6; }
+        
+        .loader {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-left-color: #3b82f6;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="p-8">
+    <div class="max-w-4xl mx-auto mt-10">
+        <h1 class="text-4xl font-bold text-white mb-2 tracking-tight">Nexus Analytics</h1>
+        <p class="text-slate-400 mb-10 text-sm">Predictive Routing Engine | Evaluating Live Data & Historical AI Delays</p>
+
+        <div class="glass-panel p-6 mb-8 flex gap-4 items-end shadow-xl">
+            <div class="flex-1">
+                <label class="block text-xs font-semibold text-slate-400 mb-2 uppercase">Source Code</label>
+                <input id="source" type="text" value="LTT" class="w-full bg-slate-800 border border-slate-700 rounded p-3 text-white focus:outline-none focus:border-blue-500 uppercase">
+            </div>
+            <div class="flex-1">
+                <label class="block text-xs font-semibold text-slate-400 mb-2 uppercase">Destination Code</label>
+                <input id="destination" type="text" value="NDLS" class="w-full bg-slate-800 border border-slate-700 rounded p-3 text-white focus:outline-none focus:border-blue-500 uppercase">
+            </div>
+            <div class="flex-1">
+                <label class="block text-xs font-semibold text-slate-400 mb-2 uppercase">Travel Date</label>
+                <input id="travel_date" type="date" class="w-full bg-slate-800 border border-slate-700 rounded p-3 text-white focus:outline-none focus:border-blue-500">
+            </div>
+            <button onclick="searchRoutes()" class="bg-blue-600 hover:bg-blue-500 text-white px-8 py-3 rounded font-semibold transition-colors">Analyze</button>
+        </div>
+
+        <div id="loading" class="hidden flex items-center justify-center py-10 gap-3">
+            <div class="loader"></div>
+            <span class="text-slate-400 text-sm font-medium">Computing paths...</span>
+        </div>
+
+        <div id="results" class="space-y-4"></div>
+    </div>
+
+    <script>
+        const dateInput = document.getElementById('travel_date');
+        const today = new Date();
+        const formatDate = (date) => date.toISOString().split('T')[0];
+        
+        dateInput.valueAsDate = today;
+        dateInput.min = formatDate(today);
+        
+        const maxDate = new Date();
+        maxDate.setDate(today.getDate() + 14);
+        dateInput.max = formatDate(maxDate);
+
+        async function searchRoutes() {
+            const src = document.getElementById('source').value.toUpperCase();
+            const dst = document.getElementById('destination').value.toUpperCase();
+            const date = dateInput.value;
+            const resultsDiv = document.getElementById('results');
+            const loadingDiv = document.getElementById('loading');
+            
+            if (src === dst) {
+                resultsDiv.innerHTML = '<div class="glass-panel p-6 text-center text-red-400 text-sm">Source and Destination cannot be the same.</div>';
+                return;
+            }
+            
+            resultsDiv.innerHTML = '';
+            loadingDiv.classList.remove('hidden');
+
+            try {
+                const response = await fetch(`/search/?source=${src}&destination=${dst}&date=${date}`);
+                const data = await response.json();
+                loadingDiv.classList.add('hidden');
+
+                if(data.top_5_routes.length === 0) {
+                    resultsDiv.innerHTML = '<div class="glass-panel p-6 text-center text-slate-400 text-sm">No viable routes discovered for the selected parameters. All connections exceed risk thresholds.</div>';
+                    return;
+                }
+
+                data.top_5_routes.forEach((route, index) => {
+                    let riskClass = 'badge-success';
+                    if (route.risk_factor > 40) riskClass = 'badge-warning';
+                    if (route.risk_factor > 75) riskClass = 'badge-danger';
+
+                    if (route.is_direct) {
+                        const card = `
+                            <div class="glass-panel p-5 border-l-4 border-l-emerald-500 shadow-md">
+                                <div class="flex justify-between items-center mb-3">
+                                    <span class="badge badge-info">DIRECT ROUTE</span>
+                                </div>
+                                <div class="flex items-center gap-4 mb-3">
+                                    <span class="text-xl font-bold text-white">Train ${route.train_1}</span>
+                                    <span class="text-slate-500 text-xs uppercase tracking-widest">Non-Stop To Destination</span>
+                                </div>
+                                <div class="flex gap-3">
+                                    <span class="badge badge-success">Status: ${route.t1_status}</span>
+                                    <span class="text-xs text-slate-400 py-1">Distance: ${route.distance} km</span>
+                                </div>
+                            </div>
+                        `;
+                        resultsDiv.insertAdjacentHTML('beforeend', card);
+                    } else if (route.is_nearby) {
+                        const card = `
+                            <div class="glass-panel p-5 border-l-4 border-l-blue-500 shadow-md">
+                                <div class="flex justify-between items-center mb-3">
+                                    <span class="badge badge-info bg-blue-900/50 text-blue-300 border-blue-500">CAB TO NEARBY STATION</span>
+                                </div>
+                                <div class="flex items-center gap-4 mb-3">
+                                    <span class="text-slate-400 text-sm">Take a taxi to </span>
+                                    <span class="text-xl font-bold text-white">${route.nearby_code} (${route.nearby_name})</span>
+                                    <span class="badge badge-warning">${route.nearby_dist} km away</span>
+                                </div>
+                                <div class="flex items-center gap-4 mb-3">
+                                    <span class="text-lg font-semibold text-slate-300">Board Train ${route.train_1}</span>
+                                    <span class="text-slate-500 text-xs uppercase tracking-widest">Direct to Destination</span>
+                                </div>
+                                <div class="flex gap-3">
+                                    <span class="badge badge-success">Status: ${route.t1_status}</span>
+                                    <span class="text-xs text-slate-400 py-1">Total Train Distance: ${route.distance} km</span>
+                                </div>
+                            </div>
+                        `;
+                        resultsDiv.insertAdjacentHTML('beforeend', card);
+                    } else {
+                        const card = `
+                            <div class="glass-panel p-5 shadow-md border-l-4 border-l-slate-700">
+                                <div class="flex justify-between items-center mb-3">
+                                    <span class="badge badge-warning">MULTI-HOP</span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs text-slate-400 uppercase tracking-wider">Connection Risk</span>
+                                        <span class="badge ${riskClass}">${route.risk_factor}%</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-4 mb-3">
+                                    <span class="text-lg font-semibold text-slate-300">Train ${route.train_1}</span>
+                                    <span class="text-slate-500 text-xs uppercase font-semibold">Change at ${route.hub} (${route.hub_name})</span>
+                                    <span class="text-lg font-semibold text-slate-300">Train ${route.train_2}</span>
+                                </div>
+                                <div class="flex gap-3 flex-wrap">
+                                    <span class="badge badge-info">Leg 1: ${route.t1_status}</span>
+                                    <span class="badge badge-info">Leg 2: ${route.t2_status}</span>
+                                    <span class="text-xs text-slate-400 py-1">Hub Wait: ${route.buffer} min</span>
+                                </div>
+                            </div>
+                        `;
+                        resultsDiv.insertAdjacentHTML('beforeend', card);
+                    }
+                });
+            } catch(e) {
+                loadingDiv.classList.add('hidden');
+                resultsDiv.innerHTML = '<div class="glass-panel p-6 text-center text-red-400 text-sm">System Error: Unable to communicate with the routing engine.</div>';
+            }
+        }
+    </script>
+</body>
+</html>
